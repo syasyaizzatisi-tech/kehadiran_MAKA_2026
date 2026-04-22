@@ -1,0 +1,232 @@
+import React, { useState, useEffect } from 'react';
+import { Award, User, CheckCircle2, XCircle, Send, CalendarCheck, Check, Loader2 } from 'lucide-react';
+import { initializeApp } from 'firebase/app';
+import { getFirestore, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
+
+// --- KONFIGURASI FIREBASE ---
+// Anda perlu mendapatkan konfigurasi ini dari Firebase Console (https://console.firebase.google.com/)
+const firebaseConfig = typeof __firebase_config !== 'undefined' 
+  ? JSON.parse(__firebase_config) 
+  : {
+      apiKey: "",
+      authDomain: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+// Init Firebase
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'maka-2026';
+
+export default function App() {
+  const [nama, setNama] = useState('');
+  const [kehadiran, setKehadiran] = useState(null);
+  const [sebab, setSebab] = useState('');
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [user, setUser] = useState(null);
+
+  // Auth Setup
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        await signInAnonymously(auth);
+      } catch (err) {
+        console.error("Auth error:", err);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, setUser);
+    return () => unsubscribe();
+  }, []);
+
+  const songketPattern = {
+    backgroundColor: '#faf5ff',
+    backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23c084fc' fill-opacity='0.15'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!nama || !kehadiran || !user) return;
+    if (kehadiran === 'tidak' && !sebab) return;
+    
+    setLoading(true);
+    try {
+      // Simpan ke Firestore
+      // Path: /artifacts/{appId}/public/data/kehadiran
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'kehadiran'), {
+        nama: nama.trim(),
+        status: kehadiran,
+        sebab: kehadiran === 'tidak' ? sebab : '',
+        timestamp: serverTimestamp(),
+        userId: user.uid
+      });
+      
+      setIsSubmitted(true);
+    } catch (error) {
+      console.error("Error saving to database:", error);
+      alert("Gagal menghantar pengesahan. Sila cuba lagi.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const isFormValid = () => {
+    if (nama.trim() === '') return false;
+    if (!kehadiran) return false;
+    if (kehadiran === 'tidak' && sebab.trim() === '') return false;
+    if (loading) return false;
+    return true;
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center p-4 font-sans" style={songketPattern}>
+      <div className="max-w-lg w-full bg-white rounded-2xl shadow-2xl overflow-hidden relative">
+        
+        <div className="h-4 w-full bg-purple-600" style={{
+            backgroundImage: `url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M10 0L20 10L10 20L0 10L10 0ZM10 4L4 10L10 16L16 10L10 4Z' fill='%23e9d5ff' fill-opacity='0.4' fill-rule='evenodd'/%3E%3C/svg%3E")`
+        }}></div>
+
+        <div className="p-8">
+          <div className="text-center mb-8">
+            <div className="mx-auto bg-purple-100 w-16 h-16 flex items-center justify-center rounded-full mb-4 shadow-sm border border-purple-200">
+              <Award className="text-purple-600 w-8 h-8" />
+            </div>
+            <h1 className="text-2xl font-bold text-gray-800 mb-2">MAKA 2026</h1>
+            <p className="text-purple-600 font-medium text-sm">
+              Majlis Anugerah Kecemerlangan Akademik
+            </p>
+            <h2 className="text-gray-500 text-xs mt-2 uppercase tracking-widest font-semibold">
+              Pengesahan Kehadiran Pelajar Terbaik SPM
+            </h2>
+          </div>
+
+          {!isSubmitted ? (
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="space-y-2">
+                <label className="block text-sm font-semibold text-gray-700 flex items-center gap-2">
+                  <User className="w-4 h-4 text-purple-500" />
+                  Nama Penuh Pelajar
+                </label>
+                <input
+                  type="text"
+                  placeholder="Sila taip nama penuh anda..."
+                  value={nama}
+                  onChange={(e) => setNama(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all outline-none bg-gray-50 focus:bg-white"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-sm font-semibold text-gray-700 flex items-center gap-2">
+                  <CalendarCheck className="w-4 h-4 text-purple-500" />
+                  Status Kehadiran
+                </label>
+                <div className="grid grid-cols-2 gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setKehadiran('hadir')}
+                    className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 transition-all duration-200 font-medium ${
+                      kehadiran === 'hadir'
+                        ? 'border-purple-600 bg-purple-600 text-white shadow-md'
+                        : 'border-gray-200 text-gray-600 hover:border-purple-300 hover:bg-purple-50'
+                    }`}
+                  >
+                    <CheckCircle2 className={`w-5 h-5 ${kehadiran === 'hadir' ? 'text-white' : 'text-green-500'}`} />
+                    Hadir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setKehadiran('tidak')}
+                    className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 transition-all duration-200 font-medium ${
+                      kehadiran === 'tidak'
+                        ? 'border-red-500 bg-red-500 text-white shadow-md'
+                        : 'border-gray-200 text-gray-600 hover:border-red-300 hover:bg-red-50'
+                    }`}
+                  >
+                    <XCircle className={`w-5 h-5 ${kehadiran === 'tidak' ? 'text-white' : 'text-red-500'}`} />
+                    Tidak Hadir
+                  </button>
+                </div>
+              </div>
+
+              {kehadiran === 'tidak' && (
+                <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                  <label className="block text-sm font-semibold text-gray-700">
+                    Sebab Ketidakhadiran <span className="text-red-500">*</span>
+                  </label>
+                  <textarea
+                    placeholder="Sila nyatakan sebab anda tidak dapat menghadirkan diri..."
+                    value={sebab}
+                    onChange={(e) => setSebab(e.target.value)}
+                    rows="3"
+                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-red-400 focus:ring-2 focus:ring-red-100 transition-all outline-none bg-gray-50 focus:bg-white resize-none"
+                    required
+                  ></textarea>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={!isFormValid()}
+                className={`w-full py-4 mt-4 rounded-xl font-bold flex items-center justify-center gap-2 transition-all duration-300 ${
+                  isFormValid()
+                    ? 'bg-gradient-to-r from-purple-600 to-purple-800 hover:from-purple-700 hover:to-purple-900 text-white shadow-lg shadow-purple-200'
+                    : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                }`}
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    Menghantar...
+                  </>
+                ) : (
+                  <>
+                    Hantar Pengesahan
+                    <Send className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </form>
+          ) : (
+            <div className="text-center space-y-6 py-8 animate-in fade-in zoom-in duration-500">
+              <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                <Check className="w-10 h-10 text-green-500" />
+              </div>
+              <h3 className="text-2xl font-bold text-gray-800">Terima Kasih!</h3>
+              <div className="bg-purple-50 rounded-xl p-6 text-left border border-purple-100">
+                <p className="text-gray-700 mb-2">Maklumat kehadiran telah direkodkan untuk:</p>
+                <p className="font-bold text-lg text-purple-900 mb-4">{nama}</p>
+                
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-sm text-gray-600">
+                    <span className="font-semibold w-20">Status:</span> 
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold ${kehadiran === 'hadir' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                      {kehadiran === 'hadir' ? 'HADIR' : 'TIDAK HADIR'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <button 
+                onClick={() => setIsSubmitted(false)}
+                className="text-purple-600 font-medium text-sm hover:underline"
+              >
+                Hantar respon baharu
+              </button>
+            </div>
+          )}
+        </div>
+        
+        <div className="bg-purple-50 text-center py-3 text-xs text-purple-400 font-medium">
+          Sistem e-Kehadiran MAKA © 2026
+        </div>
+      </div>
+    </div>
+  );
+}
